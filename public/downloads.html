@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0f14">
+  <title>Halide for desktop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{color-scheme:dark;--bg:#0d0f14;--panel:#171a22;--line:#2b303d;--text:#f1f3f8;--mute:#9aa2b5;--hi:#7c9cff}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:'Bricolage Grotesque',system-ui,sans-serif}
+    header{height:64px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid var(--line)}header a{color:var(--text);text-decoration:none;font-size:21px;font-weight:800}
+    main{min-height:calc(100vh - 64px);display:grid;place-items:center;padding:48px 20px}.content{width:min(760px,100%);text-align:center}
+    .eyebrow{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+    h1{font-size:clamp(38px,7vw,68px);line-height:1.05;margin:14px 0;font-weight:800;letter-spacing:-.04em}
+    .sub{color:var(--mute);margin:0}.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin:34px 0 20px}
+    .halide-download{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:210px;padding:16px 24px;border-radius:14px;background:var(--hi);color:#0d0f14;font-weight:800;text-decoration:none;transition:transform .15s,opacity .15s}
+    .halide-download:hover{transform:translateY(-2px);opacity:.92}.halide-download span{font-size:.8em;opacity:.75;font-weight:600}
+    .halide-download[aria-disabled="true"]{opacity:.45;pointer-events:none}
+    .all{color:var(--mute);text-underline-offset:4px}.back{display:inline-block;margin-top:42px;color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:10px 16px}
+  </style>
+  <link rel="stylesheet" href="/downloads.css">
+  <script defer src="/downloads.js"></script>
+</head>
+<body>
+  <header><a href="/">Halide</a></header>
+  <main><section class="content">
+    <p class="eyebrow">Halide for desktop</p>
+    <h1>Take your editing further.</h1>
+    <p id="download-version" class="sub" aria-live="polite">Finding the latest release…</p>
+    <div class="actions">
+      <a id="download-windows" class="halide-download" href="https://github.com/Nyx-s3z/Halide-Releases/releases">Windows <span>.exe</span></a>
+      <a id="download-mac" class="halide-download" href="https://github.com/Nyx-s3z/Halide-Releases/releases">macOS <span>.dmg</span></a>
+    </div>
+    <a class="all" href="https://github.com/Nyx-s3z/Halide-Releases/releases">View all releases</a><br>
+    <a class="back" href="/">Back to editor</a>
+  </section></main>
+</body>
+</html>
