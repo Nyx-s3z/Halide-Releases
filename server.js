@@ -12,8 +12,9 @@ const path = require('path');
 app.get(['/', '/index.html'], (req, res, next) => {
   fs.readFile(path.join(__dirname, 'public', 'index.html'), 'utf8', (err, html) => {
     if (err) return next(err);
-    const hero = /(<section id="hero"[\\s\\S]*?<\\/section>)/;
-    if (!hero.test(html)) return res.type('html').send(html);
+    const heroStart = html.indexOf('<section id="hero"');
+    const heroEnd = heroStart < 0 ? -1 : html.indexOf('</section>', heroStart);
+    if (heroStart < 0 || heroEnd < 0) return res.type('html').send(html);
     const downloads = `
 <section id="downloads" class="px-6 py-12 text-center border-y border-[var(--line)]">
   <p class="text-sm uppercase tracking-widest text-[var(--mute)]">Halide for desktop</p>
@@ -25,9 +26,9 @@ app.get(['/', '/index.html'], (req, res, next) => {
   </div>
   <a class="inline-block mt-4 text-sm underline text-[var(--mute)]" href="https://github.com/Nyx-s3z/Halide-Releases/releases">View all releases</a>
 </section>`;
-    html = html.replace(hero, '$1' + downloads);
-    html = html.replace('</head>', '<link rel="stylesheet" href="/downloads.css">\\n</head>');
-    html = html.replace('</body>', '<script defer src="/downloads.js"></script>\\n</body>');
+    html = html.slice(0, heroEnd + '</section>'.length) + downloads + html.slice(heroEnd + '</section>'.length);
+    html = html.replace('</head>', '<link rel="stylesheet" href="/downloads.css">\n</head>');
+    html = html.replace('</body>', '<script defer src="/downloads.js"></script>\n</body>');
     res.type('html').send(html);
   });
 });
