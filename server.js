@@ -63,9 +63,14 @@ app.get('/api/projects', auth(async (req, res) => {
 }));
 app.put('/api/projects/:id', auth(async (req, res) => {
   if (!/^\\d{1,15}$/.test(req.params.id)) return res.status(400).json({ error: 'Bad project.' });
-  const { base, paint, thumb, s } = req.body;
+  const { base, paint, thumb, s, name, archived } = req.body;
   await db.query('insert into projects values($1,$2,$3) on conflict(user_id,id) do update set data=$3',
-    [req.user.id, req.params.id, { id: Number(req.params.id), base, paint, thumb, s }]);
+    [req.user.id, req.params.id, { id: Number(req.params.id), base, paint, thumb, s, name: String(name || 'Untitled project').slice(0, 80), archived: !!archived }]);
+  res.json({});
+}));
+app.delete('/api/projects/:id', auth(async (req, res) => {
+  if (!/^\\d{1,15}$/.test(req.params.id)) return res.status(400).json({ error: 'Bad project.' });
+  await db.query('delete from projects where user_id=$1 and id=$2', [req.user.id, req.params.id]);
   res.json({});
 }));
 
