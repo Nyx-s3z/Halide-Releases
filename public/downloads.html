@@ -1,41 +1,51 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0d0f14">
-  <title>Halide for desktop</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
-  <style>
-    :root{color-scheme:dark;--bg:#0d0f14;--panel:#171a22;--line:#2b303d;--text:#f1f3f8;--mute:#9aa2b5;--hi:#7c9cff}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:'Bricolage Grotesque',system-ui,sans-serif}
-    header{height:64px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid var(--line)}header a{color:var(--text);text-decoration:none;font-size:21px;font-weight:800}
-    main{min-height:calc(100vh - 64px);display:grid;place-items:center;padding:48px 20px}.content{width:min(760px,100%);text-align:center}
-    .eyebrow{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-    h1{font-size:clamp(38px,7vw,68px);line-height:1.05;margin:14px 0;font-weight:800;letter-spacing:-.04em}
-    .sub{color:var(--mute);margin:0}.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin:34px 0 20px}
-    .halide-download{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:210px;padding:16px 24px;border-radius:14px;background:var(--hi);color:#0d0f14;font-weight:800;text-decoration:none;transition:transform .15s,opacity .15s}
-    .halide-download:hover{transform:translateY(-2px);opacity:.92}.halide-download span{font-size:.8em;opacity:.75;font-weight:600}
-    .halide-download[aria-disabled="true"]{opacity:.45;pointer-events:none}
-    .all{color:var(--mute);text-underline-offset:4px}.back{display:inline-block;margin-top:42px;color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:10px 16px}
-  </style>
-  <link rel="stylesheet" href="/downloads.css">
-  <script defer src="/downloads.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0f14">
+<title>Halide — Desktop downloads</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0d13;--panel:#151925;--line:#292f40;--text:#f4f5fb;--muted:#a0a8bd;--blue:#89a4ff;--pink:#ed91d0}
+*{box-sizing:border-box}html{min-height:100%;background:var(--bg)}body{margin:0;min-height:100vh;color:var(--text);font-family:'Bricolage Grotesque',system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#26315b 0%,transparent 43%),radial-gradient(ellipse at 90% 55%,#34204455,transparent 35%),var(--bg)}
+a{color:inherit}.top{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,5vw,72px);border-bottom:1px solid #ffffff12;background:#0b0d1390;backdrop-filter:blur(18px);position:relative;z-index:2}.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-size:22px;font-weight:800;letter-spacing:-.04em}.mark{width:27px;height:27px;border-radius:9px;background:conic-gradient(from 35deg,#89a4ff,#ed91d0,#ffd18a,#89a4ff);box-shadow:0 0 26px #89a4ff55}.back{color:var(--muted);text-decoration:none;font-size:14px}.back:hover{color:var(--text)}
+main{width:min(1080px,calc(100% - 40px));margin:auto;padding:clamp(56px,10vh,112px) 0 72px}.hero{text-align:center;max-width:790px;margin:0 auto}.eyebrow{display:inline-flex;align-items:center;gap:9px;padding:7px 12px;border:1px solid #8fa7ff35;border-radius:999px;background:#829dff12;color:#c7d3ff;text-transform:uppercase;letter-spacing:.14em;font-size:11px;font-weight:700}.eyebrow:before{content:'';width:7px;height:7px;border-radius:50%;background:#9ab0ff;box-shadow:0 0 12px #9ab0ff}
+h1{font-size:clamp(44px,8vw,82px);line-height:.98;letter-spacing:-.065em;margin:25px 0 18px;font-weight:800}h1 span{background:linear-gradient(105deg,#a9bdff 10%,#e9a5dc 60%,#ffd6a0);background-clip:text;color:transparent}.intro{color:var(--muted);font-size:clamp(16px,2vw,19px);line-height:1.6;max-width:590px;margin:0 auto}.version{display:inline-block;margin-top:22px;color:#c4cce0;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#ffffff08}
+.downloads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:700px;margin:44px auto 0;text-align:left}.download-card{position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:220px;padding:25px;border:1px solid #ffffff19;border-radius:20px;background:linear-gradient(145deg,#20283b,#151925 70%);text-decoration:none;transition:transform .2s,border-color .2s,box-shadow .2s}.download-card:before{content:'';position:absolute;width:180px;height:180px;right:-80px;top:-90px;border-radius:50%;background:#91aaff22;filter:blur(4px)}.download-card.mac:before{background:#ee9bd522}.download-card:hover{transform:translateY(-5px);border-color:#9eb4ff88;box-shadow:0 18px 55px #0005}.os-icon{width:43px;height:43px;display:grid;place-items:center;border-radius:13px;background:#ffffff12;border:1px solid #ffffff18;font-size:22px}.platform{font-size:22px;font-weight:700;margin-top:20px}.filetype{font-size:13px;color:var(--muted);margin-top:3px}.get{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:22px;font-weight:700;color:#cbd6ff}.mac .get{color:#f2c4e7}.arrow{font-size:21px;transition:transform .2s}.download-card:hover .arrow{transform:translateX(4px)}
+.note{margin:18px auto 0;max-width:700px;color:#8e97ab;font-size:12px;text-align:center}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:76px auto 0;max-width:850px}.feature{padding:19px;border:1px solid var(--line);border-radius:15px;background:#ffffff05}.feature strong{display:block;font-size:14px;margin-bottom:6px}.feature p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}.feature-icon{font-size:17px;margin-bottom:12px;color:#b9c8ff}.foot{border-top:1px solid #ffffff12;padding:23px 20px;text-align:center;color:#7f899f;font-size:12px}.foot a{color:#b5c3ff;text-underline-offset:3px}
+@media(max-width:620px){.downloads{grid-template-columns:1fr}.download-card{min-height:190px}.features{grid-template-columns:1fr;margin-top:48px}.top{height:62px}main{padding-top:64px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="/downloads.css">
+<script defer src="/downloads.js"></script>
 </head>
 <body>
-  <header><a href="/">Halide</a></header>
-  <main><section class="content">
-    <p class="eyebrow">Halide for desktop</p>
-    <h1>Take your editing further.</h1>
-    <p id="download-version" class="sub" aria-live="polite">Latest release: v1.0.0</p>
-    <div class="actions">
-      <a id="download-windows" class="halide-download" href="https://github.com/Nyx-s3z/Halide-Releases/releases/download/v1.0.0/Halide.Setup.0.1.0.exe">Windows <span>.exe</span></a>
-      <a id="download-mac" class="halide-download" href="https://github.com/Nyx-s3z/Halide-Releases/releases/download/v1.0.0/Halide-0.1.0-universal.dmg">macOS <span>.dmg</span></a>
-    </div>
-    <a class="all" href="https://github.com/Nyx-s3z/Halide-Releases/releases">View all releases</a><br>
-    <a class="back" href="/">Back to editor</a>
-  </section></main>
+<header class="top"><a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Halide</a><a class="back" href="/">← Back to editor</a></header>
+<main>
+<section class="hero">
+<div class="eyebrow">Halide for desktop</div>
+<h1>Your edits.<br><span>Beyond the browser.</span></h1>
+<p class="intro">Take your creative workflow with you. Get the desktop edition of Halide and keep making something worth looking at.</p>
+<p id="download-version" class="version" aria-live="polite">Latest release: v1.0.0</p>
+<div class="downloads">
+<a id="download-windows" class="download-card windows" href="https://github.com/Nyx-s3z/Halide-Releases/releases/download/v1.0.0/Halide.Setup.0.1.0.exe">
+<span class="os-icon" aria-hidden="true">⊞</span><span class="platform">Windows</span><span class="filetype">Desktop installer · .exe</span><span class="get">Download for Windows <span class="arrow">↗</span></span>
+</a>
+<a id="download-mac" class="download-card mac" href="https://github.com/Nyx-s3z/Halide-Releases/releases/download/v1.0.0/Halide-0.1.0-universal.dmg">
+<span class="os-icon" aria-hidden="true">◉</span><span class="platform">macOS</span><span class="filetype">Desktop installer · .dmg</span><span class="get">Download for Mac <span class="arrow">↗</span></span>
+</a>
+</div>
+<p class="note">Choose the installer for your computer. You can always find previous versions on the releases page.</p>
+</section>
+<section class="features" aria-label="Halide highlights">
+<div class="feature"><div class="feature-icon">✦</div><strong>Your creative space</strong><p>A focused desktop experience for your photo edits.</p></div>
+<div class="feature"><div class="feature-icon">◈</div><strong>Tools in reach</strong><p>Adjust, retouch and experiment in one place.</p></div>
+<div class="feature"><div class="feature-icon">↗</div><strong>Keep up to date</strong><p>Download the latest build whenever a new release arrives.</p></div>
+</section>
+</main>
+<footer class="foot">Need another version? <a href="https://github.com/Nyx-s3z/Halide-Releases/releases">Browse all Halide releases</a>.</footer>
 </body>
 </html>
