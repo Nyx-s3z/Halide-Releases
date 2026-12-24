@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Halide photo editor</title>
+<meta name="claude:search" content="A browser photo editor with color adjustments, one-click looks, crop, rotate, brush, eraser and text tools. It has an animated landing section and four light and dark themes.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+:root{--bg:#0d0f14;--panel:#171a22;--line:#2b303d;--text:#f1f3f8;--mute:#9aa2b5;--hi:#7c9cff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html[data-look=softdark]{--bg:#242733;--panel:#2e3240;--line:#444a5c;--text:#e8eaf2;--mute:#adb3c4;--hi:#a5b8ff}
+html[data-look=light]{--bg:#fff;--panel:#f3f5fa;--line:#dce0ea;--text:#141824;--mute:#5c6478;--hi:#3458e6}
+html[data-look=softlight]{--bg:#e9e7ee;--panel:#f4f2f7;--line:#d1cdda;--text:#2c2938;--mute:#666076;--hi:#5a4ccf}
+body{background:var(--bg);color:var(--text);font-family:'Bricolage Grotesque',system-ui,sans-serif;transition:background .4s,color .4s}
+.b{border:0;border-radius:8px;padding:8px;background:transparent;transition:transform .15s,color .15s}
+.b:hover{color:var(--hi);transform:translateY(-2px)}
+.on{color:var(--hi);box-shadow:inset 0 -2px var(--hi)}
+select.b,input.b{border:1px solid var(--line)}
+select.b option{background:var(--panel)}
+[data-tip]{position:relative}
+[data-tip]:hover::after,[data-tip]:focus-visible::after,[data-tip]:focus-within::after{content:attr(data-tip);position:absolute;top:100%;left:50%;transform:translateX(-50%);z-index:20;white-space:nowrap;font-size:12px;font-weight:400;padding:3px 8px;border-radius:6px;background:var(--text);color:var(--bg);pointer-events:none}
+#save[data-tip]::after{left:auto;right:0;transform:none}
+.b svg{width:22px;height:22px;pointer-events:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+input[type=range]{width:100%;accent-color:var(--hi)}
+#hero h1{animation:rise 1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(40px);letter-spacing:.05em}}
+.strip i{flex:1;height:100%;animation:wave 3s ease-in-out infinite alternate}
+@keyframes wave{to{transform:scaleY(.35)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<header class="flex flex-wrap items-center gap-2 p-3 border-b border-[var(--line)]">
+<b class="text-xl mr-auto">Halide</b>
+<select id="look" class="b" aria-label="Theme"><option value="dark">Dark</option><option value="softdark">Soft dark</option><option value="light">Light</option><option value="softlight">Soft light</option></select>
+<button class="b" id="side">Swap panel side</button>
+<label class="b cursor-pointer">Open photo<input id="file" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp" class="sr-only"></label>
+<button class="b on" id="save">Save PNG</button>
+</header>
+<section id="hero" class="px-6 py-12 text-center">
+<h1 class="text-5xl md:text-7xl font-extrabold">Develop your photos.</h1>
+<p class="mt-3 text-[var(--mute)]">Open a picture, or try the tools on the sample below.</p>
+<div class="strip flex gap-1 h-16 max-w-2xl mx-auto mt-6" id="strip" aria-hidden="true"></div>
+<a href="#app" class="b on inline-block mt-6">Start editing</a>
+</section>
+<main id="app" class="flex flex-col md:flex-row gap-3 p-3">
+<div class="flex-1 min-w-0">
+<div class="flex flex-wrap gap-2 mb-2" id="tools">
+<button class="b on" data-t="none">View</button><button class="b" data-t="brush">Brush</button><button class="b" data-t="erase">Eraser</button><button class="b" data-t="text">Text</button><button class="b" data-t="crop">Crop</button>
+<button class="b" id="rot">Rotate</button><button class="b" id="flip">Flip</button><button class="b" id="undo">Undo</button><button class="b" id="cmp">Hold to compare</button>
+</div>
+<div class="flex flex-wrap items-center gap-3 mb-2 text-sm"><input id="color" type="color" value="#ff4d6d" aria-label="Color"><label class="flex items-center gap-2">Size<input id="size" type="range" min="4" max="120" value="24"></label><input id="words" class="b" value="Your text" aria-label="Text to place"></div>
+<div class="rounded-xl bg-[var(--panel)] p-3 flex justify-center"><canvas id="c" class="max-w-full max-h-[70vh] touch-none"></canvas></div>
+<p id="msg" class="text-sm text-[var(--mute)] mt-2" role="status"></p>
+</div>
+<aside id="panel" class="md:w-72 rounded-xl bg-[var(--panel)] p-4">
+<h2 class="font-semibold mb-2">Looks</h2><div id="looks" class="flex flex-wrap gap-2 mb-4"></div>
+<h2 class="font-semibold mb-2">Adjust</h2><div id="sliders"></div>
+<button class="b w-full mt-3" id="reset">Reset adjustments</button>
+</aside>
+</main>
+<script>
+const $=id=>document.getElementById(id),mk=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const keys=[['exposure','Exposure',-100],['contrast','Contrast',-100],['saturation','Saturation',-100],['warmth','Warmth',-100],['tint','Tint',-100],['fade','Fade',0],['vignette','Vignette',0],['grain','Grain',0]];
+const zero=Object.fromEntries(keys.map(k=>[k[0],0]));
+let s={...zero},base,paint,tool='none',hist=[],drag=null,queued=0,raw=false;
+const c=$('c'),x=c.getContext('2d',{willReadFrequently:true});
+function render(){if(queued)return;queued=requestAnimationFrame(()=>{queued=0;draw()})}
+function draw(box){
+ const w=c.width=base.width,h=c.height=base.height;x.drawImage(base,0,0);
+ if(!raw){
+  if(Object.values(s).some(v=>v)){
+   const d=x.getImageData(0,0,w,h),p=d.data,e=2**(s.exposure/100),k=1+s.contrast/100,sat=1+s.saturation/100,f=s.fade*.6;
+   for(let i=0,n=0;i<p.length;i+=4,n++){
+    let r=p[i]*e+s.warmth*.4,g=p[i+1]*e-s.tint*.3,b=p[i+2]*e-s.warmth*.4;
+    const l=.299*r+.587*g+.114*b,dx=(n%w)/w-.5,dy=(n/w|0)/h-.5,v=1-s.vignette/100*(dx*dx+dy*dy)*1.8,z=(Math.random()-.5)*s.grain*.6;
+    const t=a=>(((l+(a-l)*sat-128)*k+128)*(1-f/255)+f)*v+z;
+    p[i]=t(r);p[i+1]=t(g);p[i+2]=t(b);
+   }
+   x.putImageData(d,0,0);
+  }
+  x.drawImage(paint,0,0);
+ }
+ if(box){x.setLineDash([12,8]);x.lineWidth=Math.max(2,w/400);x.strokeStyle='#fff';x.strokeRect(...box)}
+}
+function load(img,w,h){const m=Math.min(1,1600/Math.max(w,h));base=mk(w*m|0,h*m|0);base.getContext('2d').drawImage(img,0,0,base.width,base.height);paint=mk(base.width,base.height);hist=[];render()}
+function keep(){hist.push([base,copy(paint),{...s}]);if(hist.length>15)hist.shift()}
+function copy(a){const n=mk(a.width,a.height);n.getContext('2d').drawImage(a,0,0);return n}
+function sliders(){$('sliders').innerHTML=keys.map(([k,n,m])=>`<label class="block text-sm mb-2">${n}<input type="range" data-k="${k}" min="${m}" max="100" value="${s[k]}"></label>`).join('')}
+$('sliders').oninput=e=>{s[e.target.dataset.k]=+e.target.value;render()};
+$('sliders').onpointerdown=e=>{if(e.target.dataset.k)keep()};
+Object.entries({Original:{},Punch:{contrast:25,saturation:30},Golden:{warmth:45,exposure:10,vignette:25},Cool:{warmth:-40,contrast:10},Mono:{saturation:-100,contrast:20},Film:{fade:45,grain:30,warmth:15,saturation:-15}}).forEach(([n,v])=>{const b=document.createElement('button');b.className='b text-sm';b.textContent=n;b.onclick=()=>{keep();s={...zero,...v};sliders();render()};$('looks').append(b)});
+$('reset').onclick=()=>{keep();s={...zero};sliders();render()};
+$('tools').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tool=t;document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b===e.target));$('msg').textContent={none:'',brush:'Drag to paint.',erase:'Drag to erase paint and text.',text:'Tap the photo to place your text.',crop:'Drag a box to crop.'}[t]};
+function turn(f){keep();[base,paint]=[base,paint].map(a=>{const n=f==='rot'?mk(a.height,a.width):mk(a.width,a.height),g=n.getContext('2d');if(f==='rot'){g.translate(n.width,0);g.rotate(Math.PI/2)}else{g.translate(n.width,0);g.scale(-1,1)}g.drawImage(a,0,0);return n});render()}
+$('rot').onclick=()=>turn('rot');$('flip').onclick=()=>turn('flip');
+$('undo').onclick=()=>{const h=hist.pop();if(h){[base,paint,s]=h;sliders();render()}};
+const hold=v=>()=>{raw=v;render()};$('cmp').onpointerdown=hold(true);['onpointerup','onpointerleave','onpointercancel'].forEach(k=>$('cmp')[k]=hold(false));
+const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+function stroke(a,b){const g=paint.getContext('2d');g.globalCompositeOperation=tool==='erase'?'destination-out':'source-over';g.strokeStyle=$('color').value;g.lineWidth=+$('size').value;g.lineCap='round';g.beginPath();g.moveTo(...a);g.lineTo(b[0]+.01,b[1]);g.stroke();render()}
+c.onpointerdown=e=>{if(tool==='none')return;const p=at(e);c.setPointerCapture(e.pointerId);
+ if(tool==='text'){keep();const g=paint.getContext('2d');g.globalCompositeOperation='source-over';g.fillStyle=$('color').value;g.font=`800 ${$('size').value*3}px 'Bricolage Grotesque',sans-serif`;g.fillText($('words').value,...p);render();return}
+ drag={a:p,l:p};if(tool!=='crop'){keep();stroke(p,p)}};
+c.onpointermove=e=>{if(!drag)return;const p=at(e);if(tool==='crop'){drag.l=p;draw([...drag.a,p[0]-drag.a[0],p[1]-drag.a[1]])}else{stroke(drag.l,p);drag.l=p}};
+c.onpointercancel=()=>{drag=null;render()};
+c.onpointerup=()=>{if(drag&&tool==='crop'){const cl=(v,m)=>Math.max(0,Math.min(m,v)),[x1,x2]=[drag.a[0],drag.l[0]].map(v=>cl(v,base.width)).sort((a,b)=>a-b),[y1,y2]=[drag.a[1],drag.l[1]].map(v=>cl(v,base.height)).sort((a,b)=>a-b),w=x2-x1|0,h=y2-y1|0;if(w>10&&h>10){keep();[base,paint]=[base,paint].map(a=>{const n=mk(w,h);n.getContext('2d').drawImage(a,-x1,-y1);return n})}render()}drag=null};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(!/\.(jpe?g|png|gif|webp|bmp)$/i.test(f.name)){$('msg').textContent='Choose a photo file: JPG, PNG, GIF, WebP or BMP.';$('msg').scrollIntoView({block:'center'});e.target.value='';return}const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{s={...zero};sliders();load(i,i.width,i.height);URL.revokeObjectURL(u);$('hero').hidden=true;$('msg').textContent=''};i.onerror=()=>$('msg').textContent='That file couldn’t be opened. Try a JPEG, PNG or WebP.';i.src=u;e.target.value=''};
+let dl=null;window.claude?.use('downloads').then(d=>dl=d);
+$('save').onclick=()=>{raw=false;draw();c.toBlob(async b=>{try{if(dl)await dl.save({filename:'halide-edit.png',data:b});else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='halide-edit.png';a.click()}}catch(e){$('msg').textContent='The photo wasn’t saved.'}})};
+function theme(v){document.documentElement.dataset.look=v;$('look').value=v;try{localStorage.setItem('halide-look',v)}catch(e){}}
+$('look').onchange=e=>theme(e.target.value);
+let saved;try{saved=localStorage.getItem('halide-look')}catch(e){}theme(saved||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'));
+$('side').onclick=()=>$('panel').classList.toggle('md:order-first');
+for(let i=0;i<24;i++){const b=document.createElement('i');b.style.cssText=`background:hsl(${200+i*7} 80% 62%);animation-delay:${-i*.14}s;border-radius:99px`;$('strip').append(b)}
+const d=mk(1200,800),g=d.getContext('2d'),sky=g.createLinearGradient(0,0,0,800);sky.addColorStop(0,'#2b3a75');sky.addColorStop(.7,'#f29a76');g.fillStyle=sky;g.fillRect(0,0,1200,800);
+g.fillStyle='#ffe2a8';g.beginPath();g.arc(800,430,90,0,7);g.fill();
+[['#6b5a86',480],['#3f416b',570],['#1d2740',660]].forEach(([col,y],j)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,800);for(let i=0;i<=1200;i+=40)g.lineTo(i,y+Math.sin(i/150+j*2)*60);g.lineTo(1200,800);g.fill()});
+sliders();load(d,1200,800);
+const P={none:'M5 12V7a2 2 0 014 0V4a2 2 0 014 0v1a2 2 0 014 0v3a2 2 0 013 2v5c0 4-3 7-7 7s-6-2-9-8c0-2 2-2 4 1',brush:'M14 4l6 6-9 9-6-6zM5 13c-2 2 0 5-3 8 4 0 7 0 9-2',erase:'M4 15L14 5l6 6-9 9H8zM9 10l6 6M11 20h10',text:'M4 6V4h16v2M12 4v16M9 20h6',crop:'M6 2v16h16M2 6h16v16',rot:'M20 12a8 8 0 11-3-6M17 2v4h-4',flip:'M12 3v18M8 7l-5 10h5zM16 7l5 10h-5z',undo:'M9 7L4 12l5 5M4 12h10a6 6 0 016 6',cmp:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',side:'M4 8h16l-4-4M20 16H4l4 4',open:'M3 7V5h6l2 2h10v12H3z',save:'M12 3v12M7 10l5 5 5-5M4 21h16',reset:'M4 12a8 8 0 103-6M7 2v4h4',start:'M12 4v16M6 14l6 6 6-6',Original:'M12 3a9 9 0 100 18 9 9 0 000-18z',Punch:'M13 2L4 14h7l-1 8 9-12h-7z',Golden:'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',Cool:'M12 2v20M3 7l18 10M21 7L3 17',Mono:'M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18M16 5v14',Film:'M4 3h16v18H4zM8 3v18M16 3v18M4 8h4M4 16h4M16 8h4M16 16h4'};
+function icon(el,key,name){if(!el)return;el.dataset.tip=name;el.setAttribute('aria-label',name);[...el.childNodes].forEach(n=>{if(n.tagName!=='INPUT')n.remove()});el.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[key]}"/></svg>`)}
+document.querySelectorAll('[data-t]').forEach(b=>icon(b,b.dataset.t,b.textContent));
+[['rot','Rotate'],['flip','Flip'],['undo','Undo'],['cmp','Hold to compare'],['side','Swap panel side'],['save','Save PNG'],['reset','Reset adjustments']].forEach(([i,n])=>icon($(i),i,n));
+icon($('file').parentNode,'open','Open photo');icon(document.querySelector('a[href="#app"]'),'start','Start editing');
+[...$('looks').children].forEach(b=>icon(b,b.textContent,b.textContent));
+</script><style>
+.pro,#left{display:none}
+.studio .pro{display:inline-block}.studio div.pro{display:block}.studio #hero,.studio #color{display:none}
+.studio #left{display:block;width:100%;background:var(--panel);border-radius:12px;padding:10px}
+@media(min-width:768px){.studio #left{width:18rem;flex:none}}
+.studio #panel{width:auto;padding:0}.studio #side{display:none}
+.studio #c{max-height:none}.studio #c:parent{overflow:auto}
+#stage{overflow:auto;max-height:80vh;justify-content:safe center}
+@media(min-width:768px){
+body.studio{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.studio header{flex:none}
+.studio #app{flex:1;min-height:0}
+.studio #left{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.studio #stage{flex:1;min-height:0;max-height:none}
+.studio #stage #c:not([style*="width"]){max-height:100%}
+.studio #app>div{display:flex;flex-direction:column;min-height:0}
+}
+#go{background:var(--hi);color:var(--bg);font-weight:600;padding:8px 14px}#go:hover{color:var(--bg)}
+dialog{background:var(--panel);color:var(--text);border-radius:12px;padding:20px;max-width:28rem}dialog::backdrop{background:#0008}
+</style>
+<dialog id="help"><h2 class="font-semibold text-lg">Help</h2><p class="text-sm my-2">Open a photo, pick a tool on the left, then drag on the photo. Filters change the whole picture at the chosen strength. Hold the eye icon to see it without adjustments, paint or text. Undo fixes mistakes, and Save downloads a PNG.</p><h3 class="font-semibold">Shortcuts (Ctrl is ⌘ on Mac)</h3><p id="keys" class="text-sm whitespace-pre-line my-2"></p><form method="dialog"><button class="b on">Close</button></form></dialog>
+<script>
+(()=>{
+const el=(h)=>{const t=document.createElement('template');t.innerHTML=h;return t.content.firstChild};
+const head=document.querySelector('header'),app=$('app'),stage=c.parentNode;stage.id='stage';stage.style.alignItems='flex-start';
+const go=el('<button class="b" id="go">Get started</button>'),q=el('<button class="b pro" id="q">?</button>');head.append(q,go);q.dataset.tip='Help and shortcuts';q.setAttribute('aria-label','Help and shortcuts');q.style.fontSize='20px';q.onclick=()=>$('help').showModal();
+Object.assign(P,{pick:'M14 4a3 3 0 014 4l-3 3 1 1-2 2-6-6 2-2 1 1zM11 9l-7 7-1 5 5-1 7-7',smudge:'M12 3s7 8 7 12a7 7 0 01-14 0c0-4 7-12 7-12z',fill:'M5 11l7-7 7 7-7 7zM5 11h14M20 16v4',grad:'M3 4h18v16H3zM3 20L21 4',rect:'M4 6h16v12H4z',oval:'M12 5c5 0 9 3 9 7s-4 7-9 7-9-3-9-7 4-7 9-7z',line:'M4 20L20 4',zoom:'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5M8 11h6M11 8v6',redo:'M15 7l5 5-5 5M20 12H10a6 6 0 00-6 6'});
+for(const[t,n]of[['pick','Eyedropper (I)'],['smudge','Blur brush'],['fill','Paint bucket (G)'],['grad','Gradient (G)'],['rect','Rectangle (U)'],['oval','Ellipse (U)'],['line','Line (U)'],['zoom','Zoom (Z), Alt-click to zoom out']]){const b=el('<button class="b pro"></button>');b.dataset.t=t;$('tools').append(b);icon(b,t,n)}
+const rb=el('<button class="b pro"></button>');$('undo').after(rb);icon(rb,'redo','Redo');
+let redo=[];const state=()=>[base,copy(paint),{...s}],oldKeep=keep;keep=()=>{redo=[];oldKeep()};
+const step=(from,to)=>{const h=from.pop();if(h){to.push(state());[base,paint,s]=h;sliders();render()}};
+$('undo').onclick=()=>step(hist,redo);rb.onclick=()=>step(redo,hist);
+const wheel=el('<div class="pro my-3"><canvas width="160" height="160" class="mx-auto touch-none cursor-crosshair rounded-full" aria-label="Color wheel"></canvas><label class="block text-sm">Brightness<input type="range" min="0" max="100" value="100"></label><div class="h-6 rounded"></div></div>');
+const[wc,bl,sw]=[wheel.querySelector('canvas'),wheel.querySelector('input'),wheel.lastElementChild],w=wc.getContext('2d');let hue=348,sat=.7;
+const hex=a=>'#'+[...a].slice(0,3).map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const rgb=(h,sa,v)=>[5,3,1].map(n=>{const k=(n+h/60)%6;return 255*v*(1-sa*Math.max(0,Math.min(k,4-k,1)))});
+const use=v=>{$('color').value=v;sw.style.background=v;sw.title=v};
+function paintWheel(){const d=w.createImageData(160,160);for(let y=0;y<160;y++)for(let X=0;X<160;X++){const dx=X-80,dy=y-80,r=Math.hypot(dx,dy)/80;if(r<=1)d.data.set([...rgb((Math.atan2(dy,dx)*180/Math.PI+360)%360,r,bl.value/100),255],(y*160+X)*4)}w.putImageData(d,0,0)}
+const choose=()=>use(hex(rgb(hue,sat,bl.value/100)));
+wc.onpointerdown=wc.onpointermove=e=>{if(!e.buttons)return;const r=wc.getBoundingClientRect(),dx=(e.clientX-r.left)/r.width*2-1,dy=(e.clientY-r.top)/r.height*2-1;hue=(Math.atan2(dy,dx)*180/Math.PI+360)%360;sat=Math.min(1,Math.hypot(dx,dy));choose()};
+bl.oninput=()=>{paintWheel();choose()};paintWheel();choose();
+function blur(a,r){const W=a.width,H=a.height,n=mk(W,H),g=n.getContext('2d');g.drawImage(a,0,0);const d=g.getImageData(0,0,W,H),p=d.data;for(let pass=0;pass<2;pass++)for(const[L,M,st,line]of[[W,H,4,W*4],[H,W,W*4,4]]){const t=new Float32Array(L*4);for(let m=0;m<M;m++){const o=m*line;for(let k=0;k<4;k++){let sum=0;for(let i=-r;i<=r;i++)sum+=p[o+Math.max(0,Math.min(L-1,i))*st+k];for(let i=0;i<L;i++){t[i*4+k]=sum/(2*r+1);sum+=p[o+Math.min(L-1,i+r+1)*st+k]-p[o+Math.max(0,i-r)*st+k]}}for(let i=0;i<L*4;i++)p[o+(i>>2)*st+(i&3)]=t[i]}}g.putImageData(d,0,0);return n}
+function map(fn){const n=copy(base),g=n.getContext('2d'),W=n.width,H=n.height,d=g.getImageData(0,0,W,H),o=d.data.slice();const at=(X,y,k)=>o[(Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,X)))*4+k];for(let y=0;y<H;y++)for(let X=0;X<W;X++){const i=(y*W+X)*4,v=fn(X,y,at);d.data[i]=v[0];d.data[i+1]=v[1];d.data[i+2]=v[2]}g.putImageData(d,0,0);return n}
+const px=(a,X,y)=>[a(X,y,0),a(X,y,1),a(X,y,2)],mix=(A,B,t)=>A.map((v,i)=>v+(B[i]-v)*t),lum=v=>.3*v[0]+.59*v[1]+.11*v[2];
+const F={'Blur':t=>blur(base,1+t*20|0),'Sharpen':t=>map((X,y,a)=>[0,1,2].map(k=>a(X,y,k)*(1+8*t)-2*t*(a(X-1,y,k)+a(X+1,y,k)+a(X,y-1,k)+a(X,y+1,k)))),'Pixelate':t=>{const z=2+t*40|0;return map((X,y,a)=>px(a,X-X%z,y-y%z))},'Sepia':t=>map((X,y,a)=>{const v=px(a,X,y),l=lum(v);return mix(v,[l*1.2,l,l*.75],t)}),'Invert':()=>map((X,y,a)=>px(a,X,y).map(v=>255-v)),'Desaturate':()=>map((X,y,a)=>{const l=lum(px(a,X,y));return[l,l,l]}),'Posterize':t=>{const z=255/(1+(1-t)*6|0);return map((X,y,a)=>px(a,X,y).map(v=>Math.round(v/z)*z))},'Emboss':()=>map((X,y,a)=>{const v=128+lum(px(a,X+1,y+1))-lum(px(a,X-1,y-1));return[v,v,v]}),'Edges':()=>map((X,y,a)=>[0,1,2].map(k=>Math.abs(a(X+1,y,k)-a(X-1,y,k))+Math.abs(a(X,y+1,k)-a(X,y-1,k))))};
+const fx=el('<div class="pro my-3"><h2 class="font-semibold">Filters</h2><label class="block text-sm">Strength<input type="range" min="5" max="100" value="40"></label></div>'),apply=n=>{keep();base=F[n](fx.querySelector('input').value/100);render()};
+for(const n in F){const b=el('<button class="b text-sm"></button>');b.textContent=n;b.onclick=()=>apply(n);fx.append(b)}
+$('panel').prepend(wheel);$('panel').append(fx);
+const left=el('<aside id="left"></aside>');app.prepend(left);let homes=[],on=false;
+const parts=[$('tools'),$('color').parentNode,$('panel')];
+go.onclick=()=>{on=!on;if(on){homes=parts.map(p=>{const m=document.createComment('');p.before(m);left.append(p);return[p,m]})}else{homes.forEach(([p,m])=>m.replaceWith(p));document.querySelector('[data-t=none]').click();c.style.width=c.style.maxWidth='';zoom=0}document.body.classList.toggle('studio',on);go.textContent=on?'Back to basic':'Get started';scrollTo(0,0)};
+let zoom=0,d=null,soft;
+const cur=()=>c.getBoundingClientRect().width/c.width,setZoom=z=>{zoom=z&&Math.max(.05,Math.min(8,z));c.style.maxWidth=z?'none':'';c.style.width=z?c.width*zoom+'px':'';delete c.dataset.fit};window.zoomTo=setZoom;window.zoomNow=cur;
+const down=c.onpointerdown,move=c.onpointermove,up=c.onpointerup;
+function dab(p){const g=base.getContext('2d');g.save();g.beginPath();g.arc(...p,$('size').value/2,0,7);g.clip();g.drawImage(soft,0,0);g.restore();render()}
+function shape(g,a,b){const col=$('color').value;g.strokeStyle=g.fillStyle=col;g.lineWidth=$('size').value/3;g.beginPath();if(tool==='grad'){const gr=g.createLinearGradient(...a,...b);gr.addColorStop(0,col);gr.addColorStop(1,col+'00');g.fillStyle=gr;g.fillRect(0,0,base.width,base.height);return}if(tool==='rect')g.rect(...a,b[0]-a[0],b[1]-a[1]);else if(tool==='oval')g.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(b[0]-a[0])/2,Math.abs(b[1]-a[1])/2,0,0,7);else{g.moveTo(...a);g.lineTo(...b)}g.stroke()}
+function bucket(p){const W=base.width,H=base.height,all=copy(base),g=all.getContext('2d');g.drawImage(paint,0,0);const src=g.getImageData(0,0,W,H).data,pg=paint.getContext('2d'),out=pg.getImageData(0,0,W,H),col=$('color').value.match(/\w\w/g).map(h=>parseInt(h,16)),start=(p[1]|0)*W+(p[0]|0),ref=src.slice(start*4,start*4+3),seen=new Uint8Array(W*H),st=[start];while(st.length){const i=st.pop();if(seen[i])continue;seen[i]=1;if(Math.abs(src[i*4]-ref[0])+Math.abs(src[i*4+1]-ref[1])+Math.abs(src[i*4+2]-ref[2])>60)continue;out.data.set([...col,255],i*4);if(i%W)st.push(i-1);if(i%W<W-1)st.push(i+1);if(i>=W)st.push(i-W);if(i<W*(H-1))st.push(i+W)}pg.putImageData(out,0,0)}
+c.onpointerdown=e=>{const p=at(e);if(tool==='zoom')return setZoom(cur()*(e.altKey?.8:1.25));if(tool==='pick'){use(hex(x.getImageData(...p,1,1).data));$('msg').textContent='Picked '+$('color').value;return}if(tool==='fill'){keep();bucket(p);return render()}if(tool==='smudge'){keep();base=copy(base);soft=blur(base,6);d=p;c.setPointerCapture(e.pointerId);return dab(p)}if(['grad','rect','oval','line'].includes(tool)){d=p;c.setPointerCapture(e.pointerId);return}down(e)};
+c.onpointermove=e=>{const p=at(e);if(tool==='pick'){const v=hex(x.getImageData(...p,1,1).data);$('msg').textContent='Click to pick '+v;return}if(!d)return move(e);if(tool==='smudge')return dab(p);draw();shape(x,d,p)};
+c.onpointerup=e=>{if(!d)return up(e);if(tool!=='smudge'){keep();shape(paint.getContext('2d'),d,at(e))}d=null;render()};
+c.addEventListener('pointercancel',()=>d=null);
+const click=t=>document.querySelector(`[data-t=${t}]`).click();
+document.querySelector('[data-t=pick]').addEventListener('click',async()=>{if(!window.EyeDropper)return;try{const r=await new EyeDropper().open();use(r.sRGBHex);click('brush')}catch(e){}});
+const K={v:['none'],b:['brush'],e:['erase'],t:['text'],c:['crop'],i:['pick'],g:['grad','fill'],u:['rect','oval','line'],z:['zoom']};
+$('keys').textContent='V View · B Brush · E Eraser · T Text · C Crop\nI Eyedropper · G Gradient / Bucket · U Shapes · Z Zoom\n[ and ] Brush size · D Black paint\nCtrl+Z Undo · Ctrl+Shift+Z Redo\nCtrl+O Open · Ctrl+S Save\nCtrl+I Invert · Ctrl+Shift+U Desaturate\nCtrl + / − Zoom · Ctrl+0 Fit · Ctrl+1 Actual size';
+addEventListener('keydown',e=>{if(!on||$('help').open||e.target.matches('input:not([type=range]),select'))return;const k=e.key.toLowerCase();let f;if(e.ctrlKey||e.metaKey){f={z:()=>e.shiftKey?rb.click():$('undo').click(),o:()=>$('file').click(),s:()=>$('save').click(),i:()=>apply('Invert'),u:e.shiftKey&&(()=>apply('Desaturate')),'=':()=>setZoom(cur()*1.25),'+':()=>setZoom(cur()*1.25),'-':()=>setZoom(cur()*.8),0:()=>setZoom(0),1:()=>setZoom(1)}[k]}else if(K[k])f=()=>click(K[k][(K[k].indexOf(tool)+1)%K[k].length]);else if(k==='['||k===']')f=()=>$('size').value=+$('size').value+(k===']'?6:-6);else if(k==='d')f=()=>use('#000000');if(f){e.preventDefault();f()}});
+})();
+</script>
+<style>
+.num{width:4rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 6px;float:right}
+details{border-bottom:1px solid var(--line);padding:8px 0}summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between}summary::after{content:'›';transition:transform .2s}details[open]>summary::after{transform:rotate(90deg)}
+.studio #go,.studio #why{display:none}
+.studio details.pro{display:block}
+.over{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) 24px 24px}.over[hidden]{display:none}
+#pal{width:28rem;max-width:92vw}#pal button{display:block;width:100%;text-align:left}
+</style>
+<div id="auth" class="over" hidden><div class="max-w-sm mx-auto text-center"><h2 id="atitle" class="text-3xl font-extrabold"></h2><p class="text-sm text-[var(--mute)] my-3">Your account works on the website and the app.</p><form id="aform"><input id="uname" autocomplete="username" placeholder="Username" aria-label="Username" class="b w-full mb-2"><input id="email" required aria-label="Email" class="b w-full mb-2"><input id="pass" type="password" required placeholder="Password" aria-label="Password" class="b w-full"><button id="ago" class="b on mt-3"></button></form><p id="aerr" class="text-sm my-2" role="alert"></p><button class="b text-sm" id="amode"></button><button class="b text-sm" data-x>Cancel</button></div></div>
+<div id="gallery" class="over" hidden><div class="max-w-4xl mx-auto"><div class="flex gap-2 items-center"><h2 class="text-3xl font-extrabold mr-auto">Your projects</h2><button class="b text-3xl" id="plus" aria-label="New project from a photo">+</button><button class="b" data-x>Home</button><button class="b" id="out">Sign out</button></div><div id="cards" class="flex flex-wrap items-end gap-5 mt-6"></div></div></div>
+<input id="newfile" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp" hidden>
+<dialog id="pal"><input id="find" class="b w-full" placeholder="Search tools and commands" aria-label="Search tools and commands"><div id="hits" class="max-h-72 overflow-auto mt-2"></div></dialog>
+<script>
+(()=>{
+const go=$('go'),studio=go.onclick,brand=document.querySelector('header b'),mkEl=(t,p,c,x)=>{const n=document.createElement(t);n.className=c||'';if(x)n.textContent=x;p.append(n);return n};
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let me=read('halide-me',null),signup=true,pid=null,inside=false,stash,timer;
+me=null;
+api('/api/me').then(u=>{me=u.email;label();if(navigator.userAgent.includes('Electron'))$('go').click()}).catch(()=>{if(navigator.userAgent.includes('Electron'))$('go').click()});
+const mem=new Map(),db=new Promise(r=>{try{const q=indexedDB.open('halide',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+async function api(url,method='GET',body){const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'The server couldn\u2019t be reached.');return d};
+const store=async(mode,fn)=>{const q=fn({getAll:()=>({}),put:rec=>({rec})});try{if(q.rec)await api('/api/projects/'+q.rec.id,'PUT',q.rec);else return await api('/api/projects')}catch(e){$('msg').textContent='Not synced: '+e.message;return null}};
+async function save(){if(!inside||!pid)return;const k=Math.min(1,140/Math.max(c.width,c.height)),t=mk(c.width*k|0,c.height*k|0);t.getContext('2d').drawImage(c,0,0,t.width,t.height);const rec={id:pid,email:me,base:base.toDataURL(),paint:paint.toDataURL(),s:{...s},thumb:t.toDataURL()};mem.set(pid,rec);await store('readwrite',o=>o.put(rec))}
+const later=()=>{clearTimeout(timer);timer=setTimeout(save,1200)};['pointerup','keyup','change','click'].forEach(n=>addEventListener(n,()=>inside&&later()));
+const label=()=>go.textContent=me?'Start editing':'Get started';
+const close=()=>document.querySelectorAll('.over').forEach(o=>o.hidden=true);
+function enter(){close();if(inside)return;stash=[base,paint,{...s}];inside=true;studio()}
+async function home(){close();if(!inside)return;clearTimeout(timer);await save();inside=false;pid=null;studio();[base,paint,s]=stash;hist=[];sliders();render();label()}
+function auth(){$('auth').hidden=false;$('aerr').textContent='';$('atitle').textContent=$('ago').textContent=signup?'Create account':'Sign in';$('amode').textContent=signup?'I already have an account':'Create an account';$('uname').hidden=!signup;$('uname').required=signup;const m=$('email');m.type=signup?'email':'text';m.placeholder=signup?'Email':'Username or email';m.setAttribute('aria-label',m.placeholder);$('pass').value='';$('pass').minLength=signup?8:0;$('pass').autocomplete=signup?'new-password':'current-password';$('pass').placeholder=signup?'Password (8+, upper, lower, symbol)':'Password';$('uname').maxLength=16;$('uname').placeholder='Username (3 to 16 characters)';(signup?$('uname'):m).focus()}
+$('amode').onclick=()=>{signup=!signup;auth()};
+const digest=async(pw,salt)=>{const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:210000},key,256))))};
+$('aform').onsubmit=async e=>{e.preventDefault();try{const u=await api(signup?'/api/signup':'/api/login','POST',{username:$('uname').value.trim(),email:$('email').value.trim(),password:$('pass').value});me=u.email;$('pass').value='';mem.clear();label();projects()}catch(err){$('aerr').textContent=err.message}};
+const image=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=src});
+async function open(p){const[a,b]=await Promise.all([image(p.base),image(p.paint)]),cv=i=>{const n=mk(i.width,i.height);n.getContext('2d').drawImage(i,0,0);return n};enter();pid=p.id;base=cv(a);paint=cv(b);s={...p.s};hist=[];sliders();render()}
+async function projects(){close();const all=new Map((await store('readonly',o=>o.getAll())||[]).map(p=>[p.id,p]));mem.forEach((p,k)=>all.set(k,p));const mine=[...all.values()].filter(p=>p.email===me).reverse();$('gallery').hidden=false;$('cards').replaceChildren();if(!mine.length){mkEl('p',$('cards'),'','No projects yet. Press + and choose a photo.');$('newfile').click()}mine.forEach((p,i)=>{const b=mkEl('button',$('cards'),'b');b.setAttribute('aria-label','Open project '+(i+1));mkEl('img',b,'rounded shadow').src=p.thumb;b.onclick=()=>open(p)})}
+const oldLoad=load;load=(...a)=>{if(inside){save();pid=Date.now()}oldLoad(...a)};
+$('plus').onclick=()=>$('newfile').click();
+$('newfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!/\.(jpe?g|png|gif|webp|bmp)$/i.test(f.name))return;const u=URL.createObjectURL(f),i=await image(u);enter();load(i,i.width,i.height);s={...zero};sliders();URL.revokeObjectURL(u);requestAnimationFrame(()=>requestAnimationFrame(save))};
+go.onclick=()=>me?projects():auth();label();
+$('out').onclick=async()=>{await api('/api/logout','POST').catch(()=>{});me=null;mem.clear();close();label()};
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=close);
+brand.innerHTML='<span class="inline-block w-5 h-5 rounded-full mr-2 align-[-3px]" style="background:conic-gradient(#7c9cff,#ff7ab6,#ffd27a,#7c9cff)"></span>Halide';brand.style.cursor='pointer';brand.tabIndex=0;brand.onclick=home;brand.onkeydown=e=>e.key==='Enter'&&home();
+const why=mkEl('section',document.body,'max-w-4xl mx-auto px-6 py-12');why.id='why';mkEl('h2',why,'text-3xl font-extrabold mb-4','Why should you choose Halide?');const grid=mkEl('div',why,'grid md:grid-cols-3 gap-6');
+[['Your photos stay with you','Editing happens in your browser.'],['Familiar keys','Common Photoshop shortcuts work in the Studio.'],['Comfortable to look at','Pick dark, soft dark, light or soft light.']].forEach(([h,t])=>{const d=mkEl('div',grid);mkEl('h3',d,'font-semibold',h);mkEl('p',d,'text-[var(--mute)]',t)});
+const fx=mkEl('div',$('panel'),'pro');mkEl('h2',fx,'','Effects');
+const paintOn=fn=>{keep();const src=base;base=mk(src.width,src.height);const g=base.getContext('2d');g.drawImage(src,0,0);fn(g,base.width,base.height,src);render()},tint=(g,w,h,col,op)=>{g.globalCompositeOperation=op;g.fillStyle=col;g.fillRect(0,0,w,h)};
+Object.entries({Dreamy:(g,w,h,a)=>{const t=mk(w/12|0||1,h/12|0||1);t.getContext('2d').drawImage(a,0,0,t.width,t.height);g.globalCompositeOperation='screen';g.globalAlpha=.55;g.drawImage(t,0,0,w,h)},Duotone:(g,w,h)=>{tint(g,w,h,'#888','saturation');tint(g,w,h,'#ff9a76','multiply');tint(g,w,h,'#23306b','screen')},'Light leak':(g,w,h)=>{const r=g.createRadialGradient(0,0,0,0,0,w*.8);r.addColorStop(0,'#ff8a3d');r.addColorStop(1,'#000');tint(g,w,h,r,'screen')},Glitch:(g,w,h,a)=>{g.globalCompositeOperation='lighten';g.drawImage(a,w/80,0);for(let i=0;i<8;i++){const y=Math.random()*h|0;g.globalCompositeOperation='source-over';g.drawImage(a,0,y,w,h/40,(Math.random()-.5)*w/10,y,w,h/40)}},Mirror:(g,w,h,a)=>{g.translate(w,0);g.scale(-1,1);g.drawImage(a,0,0,w/2,h,0,0,w/2,h)},'White frame':(g,w,h)=>{g.strokeStyle='#fff';g.lineWidth=Math.min(w,h)*.1;g.strokeRect(0,0,w,h)}}).forEach(([n,f])=>{const b=mkEl('button',fx,'b text-sm',n);b.onclick=()=>paintOn(f)});
+const panel=$('panel'),section=(title,nodes)=>{const d=document.createElement('details');d.open=true;nodes[0].before(d);mkEl('summary',d,'',title);d.append(...nodes);return d};
+const wheel=panel.firstElementChild;section('Color',[wheel]).classList.add('pro');
+const hs=[...panel.querySelectorAll(':scope>h2')];section('Looks',[$('looks')]);hs[0].remove();section('Adjust',[$('sliders'),$('reset')]);hs[1].remove();
+for(const d of[...panel.querySelectorAll(':scope>.pro:not(details)')]){const h=d.querySelector('h2'),t=h.textContent;h.remove();section(t,[d]).classList.add('pro')}
+function numbers(){document.querySelectorAll('input[type=range]').forEach(r=>{if(!r.num){const n=document.createElement('input');n.type='number';n.className='num';n.min=r.min;n.max=r.max;n.setAttribute('aria-label',r.parentNode.textContent.trim()+' value');r.before(n);r.num=n;n.onfocus=()=>r.dataset.k&&keep();n.oninput=e=>{e.stopPropagation();if(n.value==='')return;r.value=n.value;r.dispatchEvent(new Event('input',{bubbles:true}))};r.addEventListener('input',()=>{if(document.activeElement!==n)n.value=r.value})}if(document.activeElement!==r.num)r.num.value=r.value})}
+const oldSliders=sliders;sliders=()=>{oldSliders();numbers()};numbers();addEventListener('keyup',numbers);addEventListener('click',()=>setTimeout(numbers));
+function list(){const q=$('find').value.toLowerCase();$('hits').replaceChildren();document.querySelectorAll('header button,header label,#tools button,#panel button,#panel input[type=range]').forEach(t=>{if(!t.getClientRects().length&&!t.closest('details:not([open])'))return;const name=t.dataset.tip||(t.type==='range'?t.parentNode.textContent:t.textContent).trim();if(!name||!name.toLowerCase().includes(q))return;mkEl('button',$('hits'),'b',name).onclick=()=>{$('pal').close();const d=t.closest('details');if(d)d.open=true;if(t.type==='range')t.focus();else t.click()}})}
+$('find').oninput=list;$('find').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('hits').firstChild?.click()}};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();$('find').value='';list();$('pal').showModal()}});
+$('pal').onclick=e=>e.target===$('pal')&&$('pal').close();
+$('keys').textContent+='\nCtrl+Shift+F Search everything';
+})();
+</script>
+<style>
+input.ghost{display:none}
+.graph{display:block;width:100%;height:120px;border:1px solid var(--line);border-radius:10px;background:var(--bg);touch-action:none;cursor:ns-resize;margin-bottom:8px}
+.studio .nav,.studio #mega{display:none}
+#mega{position:absolute;left:8px;right:8px;z-index:25;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:20px;box-shadow:0 20px 40px #0004}#mega[hidden]{display:none}
+#mega button{display:flex;gap:12px;align-items:center;text-align:left}
+.tile{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--bg);color:var(--hi);border:1px solid var(--line)}
+</style>
+<script>
+(()=>{
+const openSet=new Set();
+function plot(cv,r){const g=cv.getContext('2d'),W=cv.width=300,H=cv.height=120,k=cv.dataset.key,t=(r.value-r.min)/(r.max-r.min),v=r.value/100,css=getComputedStyle(document.body),hi=css.getPropertyValue('--hi');
+const band={Saturation:['#888','#f0a','#fa0'],Warmth:['#38f','#888','#f93'],Tint:['#3b6','#888','#d4d'],Brightness:['#000','#888','#fff']}[k];
+if(band){const gr=g.createLinearGradient(0,H,0,0);band.forEach((c,i)=>gr.addColorStop(i/2,c));g.globalAlpha=.45;g.fillStyle=gr;g.fillRect(0,0,W,H);g.globalAlpha=1}
+g.strokeStyle=css.getPropertyValue('--line');g.beginPath();for(let i=1;i<4;i++){g.moveTo(W*i/4,0);g.lineTo(W*i/4,H);g.moveTo(0,H*i/4);g.lineTo(W,H*i/4)}g.stroke();
+const f={Exposure:x=>x*2**v,Contrast:x=>(x-.5)*(1+v)+.5,Fade:x=>x*(1-v*.6)+v*.6,Vignette:x=>1-v*(2*x-1)**2,Grain:x=>.5+Math.sin(x*190)*Math.sin(x*77)*v*.45,Strength:x=>x**(2-t*1.6)}[k];
+g.strokeStyle=hi;g.lineWidth=3;g.beginPath();if(f)for(let i=0;i<=W;i+=3){const y=H-Math.max(0,Math.min(1,f(i/W)))*H;i?g.lineTo(i,y):g.moveTo(i,y)}else{g.moveTo(0,H-t*H);g.lineTo(W,H-t*H)}g.stroke();
+g.fillStyle=hi;g.beginPath();g.arc(W/2,Math.max(7,Math.min(H-7,H-t*H)),7,0,7);g.fill()}
+function graphs(){document.querySelectorAll('input[type=range]:not(#size)').forEach(r=>{if(r.graphed||!r.num)return;r.graphed=true;r.classList.add('ghost');const lab=r.parentNode,key=lab.textContent.trim(),btn=document.createElement('button');btn.type='button';btn.className='b';btn.style.cssText='float:right;padding:0 6px';btn.dataset.tip=key+' graph';btn.setAttribute('aria-label',key+' graph');btn.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3v18h18M6 16c5 0 5-9 14-10"/></svg>';r.num.after(btn);
+let cv;const show=()=>{cv=document.createElement('canvas');cv.className='graph';cv.dataset.key=key;cv.setAttribute('aria-label',key+' graph, drag up or down');gwin(cv,key,()=>btn.onclick({preventDefault(){}}));plot(cv,r);const set=e=>{const b=cv.getBoundingClientRect(),t=Math.max(0,Math.min(1,1-(e.clientY-b.top)/b.height));r.value=Math.round(+r.min+t*(r.max-r.min));r.dispatchEvent(new Event('input',{bubbles:true}))};cv.onpointerdown=e=>{if(r.dataset.k)keep();cv.setPointerCapture(e.pointerId);set(e)};cv.onpointermove=e=>e.buttons&&set(e)};
+r.addEventListener('input',()=>cv&&plot(cv,r));btn.onclick=e=>{e.preventDefault();if(cv){cv.remove();cv=null;openSet.delete(key);$('gwin').hidden=true}else{openSet.add(key);show()}};if(openSet.has(key))show()})}
+const old=sliders;sliders=()=>{old();graphs()};graphs();
+const $$=(h)=>{const t=document.createElement('template');t.innerHTML=h;return t.content.firstChild};
+const head=document.querySelector('header'),brand=head.querySelector('b');brand.classList.remove('mr-auto');
+const nav=$$('<nav class="nav flex flex-wrap gap-1 mx-auto"><button class="b" aria-expanded="false">Features ⌄</button><button class="b">Why Halide</button><button class="b">Shortcuts</button></nav>'),space=$$('<span class="mr-auto"></span>');brand.after(nav,space);
+const mega=$$('<div id="mega" hidden><div class="grid md:grid-cols-3 gap-5"><div class="md:col-span-2 grid sm:grid-cols-2 gap-3 content-start"></div><div class="hidden md:grid place-items-center rounded-2xl bg-[var(--bg)] min-h-[260px]"><div class="w-40 h-40 rounded-full" style="background:conic-gradient(#7c9cff,#ff7ab6,#ffd27a,#7c9cff);-webkit-mask:radial-gradient(transparent 42%,#000 43%);mask:radial-gradient(transparent 42%,#000 43%)"></div></div></div></div>');head.after(mega);
+const list=mega.firstChild.firstChild,toggle=o=>{mega.hidden=!o;nav.children[0].setAttribute('aria-expanded',o)},go=()=>{toggle(false);$('go').click()};
+[['cmp','Adjustments','Exposure, color and grain graphs'],['brush','Paint and draw','Brush, shapes and gradients'],['smudge','Blur and filters','Soften, sharpen and pixelate'],['Film','Looks and effects','One-click styles'],['crop','Crop and rotate','Reframe your photo'],['open','Projects','Pick up where you left off']].forEach(([i,n,d])=>{const b=$$(`<button class="b"><span class="tile"><svg viewBox="0 0 24 24"><path d="${P[i]}"/></svg></span><span><b class="block">${n}</b><span class="text-sm text-[var(--mute)]">${d}</span></span></button>`);b.onclick=go;list.append(b)});
+const cta=$$('<button class="b sm:col-span-2 justify-between bg-[var(--bg)]"><b>Open the Studio</b><span>›</span></button>');cta.onclick=go;list.append(cta);
+nav.children[0].onclick=()=>toggle(mega.hidden);nav.children[1].onclick=()=>{toggle(false);$('why').scrollIntoView({behavior:'smooth'})};nav.children[2].onclick=()=>{toggle(false);$('help').showModal()};
+addEventListener('keydown',e=>e.key==='Escape'&&toggle(false));addEventListener('pointerdown',e=>{if(!mega.hidden&&!mega.contains(e.target)&&!nav.contains(e.target))toggle(false)});
+$('why').className='px-6 py-16';$('why').innerHTML='<div class="max-w-5xl mx-auto grid md:grid-cols-2 gap-8"><div><p class="text-sm text-[var(--mute)] mb-3">Why Halide</p><h2 class="text-5xl md:text-6xl font-extrabold">Less setup,<br>more editing.</h2></div><div class="text-lg text-[var(--mute)] space-y-5"><p>Open a photo in your browser and start working. Your pictures are edited on your own device.</p><p>Use graphs to shape light and color, familiar keys to switch tools, and whichever of the four themes is easiest on your eyes.</p></div></div>';
+})();
+</script>
+<style>
+#gwin{position:fixed;right:19rem;top:110px;z-index:28;width:360px;max-width:92vw;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 50px #0007;overflow:hidden}#gwin[hidden],#all[hidden]{display:none}
+#gbar{display:flex;justify-content:space-between;padding:6px 12px;cursor:move;touch-action:none;border-bottom:1px solid var(--line);font-weight:600}#gbody{padding:10px}#gwin .graph{height:240px;margin:0}
+@media(max-width:767px){#gwin{right:4vw}}
+@media(min-width:768px){
+.studio header{padding:4px 10px;background:var(--panel)}
+.studio #app{display:grid;grid-template-columns:92px minmax(0,1fr) 18rem;grid-template-rows:auto minmax(0,1fr);gap:0;padding:0}
+.studio #app #left{display:contents}
+.studio #tools{grid-column:1;grid-row:1/3;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:2px;margin:0;padding:6px;background:var(--panel);border-right:1px solid var(--line)}
+.studio #tools .b{padding:7px;border-radius:4px}
+.studio #tools [data-tip]::after{left:0;transform:none}
+.studio #left>div:not(#tools):not(#panel){grid-column:2;grid-row:1;margin:0;padding:4px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.studio #app>div{grid-column:2;grid-row:2}
+.studio #panel{grid-column:3;grid-row:1/3;overflow-y:auto;min-height:0;border-radius:0;padding:8px 12px;border-left:1px solid var(--line)}
+.studio #stage{border-radius:0;background:var(--bg);align-items:safe center;padding:20px}
+.studio #msg{margin:0;padding:2px 10px;background:var(--panel)}
+}
+</style>
+<div id="gwin" hidden><div id="gbar"><span></span><button class="b" style="padding:0 6px" aria-label="Close graph">✕</button></div><div id="gbody"></div></div>
+<script>
+(()=>{
+const win=$('gwin'),bar=$('gbar');let now=null;
+window.gwin=(cv,key,close)=>{if(now&&now.key!==key&&!win.hidden)now.close();now={key,close};bar.firstChild.textContent=key;$('gbody').replaceChildren(cv);win.hidden=false};
+bar.lastChild.onclick=()=>now.close();bar.lastChild.onpointerdown=e=>e.stopPropagation();
+bar.onpointerdown=e=>{const r=win.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;bar.setPointerCapture(e.pointerId);bar.onpointermove=m=>{if(!m.buttons)return;win.style.right='auto';win.style.left=Math.max(0,Math.min(innerWidth-r.width,m.clientX-dx))+'px';win.style.top=Math.max(0,Math.min(innerHeight-60,m.clientY-dy))+'px'}};
+const head=document.querySelector('header'),redoBtn=$('undo').nextElementSibling;
+for(const[key,name,src]of[['undo','Undo',$('undo')],['redo','Redo',redoBtn]]){const b=document.createElement('button');b.className='b pro';b.dataset.tip=name;b.setAttribute('aria-label',name);b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${P[key]}"/></svg>`;b.onclick=()=>src.click();$('look').before(b)}
+const stage=$('stage');
+function fit(){if(!document.body.classList.contains('studio')||!c.width)return;if(c.style.width&&c.style.width!==c.dataset.fit)return;const W=stage.clientWidth-40,H=(innerWidth<768?innerHeight*.7:stage.clientHeight-40);if(W<1||H<1)return;const w=Math.floor(c.width*Math.min(W/c.width,H/c.height))+'px';if(c.style.width!==w){c.dataset.fit=w;c.style.width=w}}
+const oldDraw=draw;draw=b=>{oldDraw(b);fit()};new ResizeObserver(fit).observe(stage);new MutationObserver(fit).observe(c,{attributes:true,attributeFilter:['style']});
+let fx=null,soft,last=false;
+const all=document.createElement('button');all.id='all';all.className='b on';all.textContent='Apply to whole photo';all.hidden=true;$('color').parentNode.append(all);all.onclick=()=>fx&&fx.run();
+const clear=()=>{fx?.btn.classList.remove('on');fx=null;all.hidden=true};
+for(const d of $('panel').querySelectorAll('details')){if(!/^(Filters|Effects)$/.test(d.querySelector('summary').textContent))continue;for(const b of d.querySelectorAll('button:not([data-tip])')){const run=b.onclick;b.onclick=()=>{document.querySelectorAll('[data-t]').forEach(t=>t.classList.remove('on'));clear();fx={btn:b,run};b.classList.add('on');tool='fx';all.hidden=false;$('msg').textContent='Drag on the photo to paint '+b.textContent+'.'}}}
+$('tools').addEventListener('click',e=>e.target.dataset.t&&clear());$('go').addEventListener('click',clear);
+document.querySelector('header b').addEventListener('click',()=>{clear();if(!win.hidden)now.close();c.style.width=''});
+const down=c.onpointerdown,move=c.onpointermove,up=c.onpointerup;
+const dab=p=>{const g=base.getContext('2d');g.save();g.beginPath();g.arc(...p,$('size').value/2,0,7);g.clip();g.clearRect(0,0,base.width,base.height);g.drawImage(soft,0,0);g.restore();render()};
+c.onpointerdown=e=>{if(tool!=='fx'||!fx)return down(e);const p=at(e);fx.run();soft=base;[base,paint,s]=hist.pop();keep();base=copy(base);last=true;c.setPointerCapture(e.pointerId);dab(p)};
+c.onpointermove=e=>last?dab(at(e)):move(e);
+c.onpointerup=e=>{if(last){last=false;return}up(e)};
+c.addEventListener('pointercancel',()=>last=false);
+})();
+</script>
+<style>
+.menus{display:none}.studio .menus{display:flex;gap:2px}
+.menus details{position:relative;border:0;padding:0}.menus summary{padding:3px 9px;border-radius:4px;font-weight:400}.menus summary::after{content:none}.menus summary:hover,.menus details[open] summary{background:var(--hi);color:var(--bg)}
+.menus details>div{position:absolute;left:0;top:100%;z-index:40;min-width:200px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 12px 30px #0007}
+.menus details button{display:block;width:100%;text-align:left;padding:4px 10px;border-radius:4px;white-space:nowrap}.menus details button:hover{background:var(--hi);color:var(--bg);transform:none}
+#info{display:none}.studio #info{display:inline;font-size:12px;color:var(--mute)}
+.studio{font-size:13px}.studio #panel summary{margin:0 -12px;padding:4px 12px;background:var(--bg);border-block:1px solid var(--line);font-size:12px}.studio #panel details{border:0;padding:0 0 6px}
+.studio #stage canvas{box-shadow:0 0 0 1px var(--line),0 10px 40px #0008}
+</style>
+<script>
+(()=>{
+const mk2=(t,p,x,c)=>{const n=document.createElement(t);if(x)n.textContent=x;if(c)n.className=c;p.append(n);return n};
+const head=document.querySelector('header'),bar=document.createElement('div');bar.className='menus';head.querySelector('b').after(bar);
+const info=mk2('span',head,'');info.id='info';$('look').before(info);
+const show=()=>info.textContent=`${base.width} × ${base.height} px`;const od=draw;draw=b=>{od(b);show()};
+const commit=n=>{keep();base=n;render()};
+function pixels(fn){const n=copy(base),g=n.getContext('2d'),d=g.getImageData(0,0,n.width,n.height),p=d.data;for(let i=0;i<p.length;i+=4){const v=fn(p[i],p[i+1],p[i+2]);p[i]=v[0];p[i+1]=v[1];p[i+2]=v[2]}g.putImageData(d,0,0);commit(n)}
+const lum=(r,g,b)=>.3*r+.59*g+.11*b;
+function autoTone(){const p=base.getContext('2d').getImageData(0,0,base.width,base.height).data,h=new Array(256).fill(0);for(let i=0;i<p.length;i+=4)h[lum(p[i],p[i+1],p[i+2])|0]++;const cut=p.length/4*.005,edge=(i,step)=>{for(let n=0;(n+=h[i])<cut;)i+=step;return i},lo=edge(0,1),k=255/Math.max(1,edge(255,-1)-lo);pixels((r,g,b)=>[(r-lo)*k,(g-lo)*k,(b-lo)*k])}
+function redraw(w,h,fn){const prep=a=>{const n=mk(w,h),g=n.getContext('2d');fn(g,a);g.drawImage(a,0,0);return n};keep();[base,paint]=[prep(base),prep(paint)];render()}
+function out(type,ext){draw();const m=mk(c.width,c.height),g=m.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,m.width,m.height);g.drawImage(c,0,0);m.toBlob(async b=>{try{if(dl)await dl.save({filename:'halide-edit.'+ext,data:b});else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='halide-edit.'+ext;a.click()}}catch(e){$('msg').textContent='The photo wasn’t saved.'}},type,.92)}
+const key=(k,shiftKey)=>dispatchEvent(new KeyboardEvent('keydown',{key:k,ctrlKey:true,shiftKey,bubbles:true}));
+const filterNow=n=>()=>{const b=[...$('panel').querySelectorAll('button')].find(x=>x.textContent===n);if(b){b.click();$('all').click()}};
+const menus={File:{'New project…':()=>$('newfile').click(),'Open photo…':()=>$('file').click(),'Save as PNG':()=>$('save').click(),'Export JPG':()=>out('image/jpeg','jpg'),'Export WebP':()=>out('image/webp','webp'),'Close to home':()=>head.querySelector('b').click()},
+Edit:{'Step back':()=>$('undo').click(),'Step forward':()=>key('z',true),'Search everything':()=>key('f',true)},
+Image:{'Auto tone':autoTone,'Black and white':()=>pixels((...v)=>{const l=lum(...v);return[l,l,l]}),Threshold:()=>pixels((...v)=>{const l=lum(...v)>128?255:0;return[l,l,l]}),'Shift hue':()=>pixels((r,g,b)=>[g,b,r]),Solarize:()=>pixels((...v)=>v.map(a=>a>128?255-a:a)),'Add noise':()=>pixels((...v)=>{const z=(Math.random()-.5)*50;return v.map(a=>a+z)}),'Rotate 90° right':()=>$('rot').click(),'Rotate 180°':()=>redraw(base.width,base.height,(g,a)=>{g.translate(a.width,a.height);g.rotate(Math.PI)}),'Flip horizontal':()=>$('flip').click(),'Flip vertical':()=>redraw(base.width,base.height,(g,a)=>{g.translate(0,a.height);g.scale(1,-1)}),'Half size':()=>redraw(Math.max(1,base.width>>1),Math.max(1,base.height>>1),g=>g.scale(.5,.5))},
+Filter:Object.fromEntries(['Blur','Sharpen','Pixelate','Sepia','Emboss','Edges','Posterize','Dreamy','Duotone','Glitch'].map(n=>[n,filterNow(n)])),
+View:{'Zoom in':()=>key('='),'Zoom out':()=>key('-'),'Fit on screen':()=>key('0'),'Actual size':()=>key('1')},
+Help:{'Help and shortcuts':()=>$('help').showModal()}};
+for(const[name,items]of Object.entries(menus)){const d=mk2('details',bar);mk2('summary',d,name);const box=mk2('div',d);for(const[label,fn]of Object.entries(items))mk2('button',box,label,'b').onclick=()=>{d.open=false;fn()};d.addEventListener('toggle',()=>d.open&&bar.querySelectorAll('details').forEach(o=>o!==d&&(o.open=false)))}
+addEventListener('pointerdown',e=>!bar.contains(e.target)&&bar.querySelectorAll('details').forEach(d=>d.open=false));
+Object.assign(P,{clone:'M9 3h6l-1 8h5v5H5v-5h5zM4 21h16',dodge:'M10 3a7 7 0 100 14 7 7 0 000-14zM15 15l6 6',burn:'M12 2c1 5 7 7 7 13a7 7 0 01-14 0c0-4 3-5 3-8 3 2 2 5 4 6 2-3 1-7 0-11z'});
+for(const[t,n]of[['clone','Clone stamp (S), Alt-click to set source'],['dodge','Dodge (O)'],['burn','Burn (O)']]){const b=mk2('button',$('tools'),'','b pro');b.dataset.t=t;icon(b,t,n);b.onclick=()=>$('msg').textContent=n}
+let src=null,off=null,snap,on=false;
+const down=c.onpointerdown,move=c.onpointermove,up=c.onpointerup;
+const dab=p=>{const g=base.getContext('2d');g.save();g.beginPath();g.arc(...p,$('size').value/2,0,7);g.clip();if(tool==='clone')g.drawImage(snap,...off);else{g.globalCompositeOperation='soft-light';g.globalAlpha=.12;g.fillStyle=tool==='dodge'?'#fff':'#000';g.fillRect(0,0,base.width,base.height)}g.restore();render()};
+c.onpointerdown=e=>{if(!['clone','dodge','burn'].includes(tool))return down(e);const p=at(e);if(tool==='clone'){if(e.altKey||!src){src=p;$('msg').textContent='Source set. Now drag where you want the copy.';return}off=[p[0]-src[0],p[1]-src[1]]}keep();base=copy(base);snap=copy(base);on=true;c.setPointerCapture(e.pointerId);dab(p)};
+c.onpointermove=e=>on?dab(at(e)):move(e);c.onpointerup=e=>{if(on){on=false;return}up(e)};c.addEventListener('pointercancel',()=>on=false);
+addEventListener('keydown',e=>{if(!document.body.classList.contains('studio')||document.querySelector('dialog[open]')||e.target.matches('input:not([type=range]),select'))return;const k=e.key.toLowerCase(),pick=t=>document.querySelector(`[data-t=${t}]`).click();if(e.ctrlKey||e.metaKey){if(e.shiftKey&&k==='l'){e.preventDefault();autoTone()}}else if(k==='s')pick('clone');else if(k==='o')pick(tool==='dodge'?'burn':'dodge')});
+$('keys').textContent+='\nS Clone stamp · O Dodge / Burn\nCtrl+Shift+L Auto tone';
+render();
+})();
+</script>
+<style>
+body #app #stage{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:24px 24px}
+#stage canvas{flex:none}
+.studio #zbox{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+#zbox input[type=range]{width:7rem}#zbox .num{float:none;width:4.5rem}#zbox .b{padding:2px 8px}
+</style>
+<script>
+(()=>{
+const box=document.createElement('div');box.id='zbox';box.className='pro';box.innerHTML='<input type="range" min="5" max="800" aria-label="Zoom"><input type="number" class="num" min="5" max="800" aria-label="Zoom percent"><span>%</span><button type="button" class="b">Fit</button>';$('color').parentNode.append(box);
+const[r,n]=box.querySelectorAll('input'),stage=$('stage');r.num=n;r.graphed=true;
+const sync=()=>{if(!c.width)return;const v=Math.round(zoomNow()*100);r.value=v;if(document.activeElement!==n)n.value=v};
+r.oninput=()=>{zoomTo(r.value/100);n.value=r.value};n.onchange=()=>{if(+n.value)zoomTo(n.value/100);sync()};box.lastChild.onclick=()=>zoomTo(0);
+new ResizeObserver(sync).observe(c);
+const studio=()=>document.body.classList.contains('studio'),stop=()=>c.dispatchEvent(new PointerEvent('pointercancel'));
+stage.addEventListener('wheel',e=>{if(!studio()||!(e.ctrlKey||e.metaKey))return;e.preventDefault();zoomTo(zoomNow()*Math.exp(-e.deltaY*.01))},{passive:false});
+let from=0,dist=0;
+stage.addEventListener('gesturestart',e=>{e.preventDefault();from=zoomNow()});stage.addEventListener('gesturechange',e=>{e.preventDefault();if(studio()&&!dist)zoomTo(from*e.scale)});
+const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+stage.addEventListener('touchstart',e=>{if(studio()&&e.touches.length===2){stop();dist=gap(e.touches);from=zoomNow()}},{passive:true});
+stage.addEventListener('touchmove',e=>{if(dist&&e.touches.length===2){e.preventDefault();stop();zoomTo(from*gap(e.touches)/dist)}},{passive:false});
+stage.addEventListener('touchend',e=>{if(e.touches.length<2)dist=0});
+sync();
+})();
+</script>
+</body></html>

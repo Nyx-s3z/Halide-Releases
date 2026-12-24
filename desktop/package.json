@@ -1,0 +1,3 @@
+{ "name": "halide", "productName": "Halide", "version": "0.2.0", "description": "Halide photo editor", "author": "Halide", "main": "main.js",
+  "scripts": { "start": "electron .", "dmg": "electron-builder --mac dmg --universal --publish never", "exe": "electron-builder --win nsis --x64 --publish never" },
+  "build": { "appId": "com.halide.editor", "files": ["main.js"] } }
