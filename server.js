@@ -4,6 +4,34 @@ const db = new Pool({ connectionString: process.env.DATABASE_URL });
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '30mb' }));
+
+const fs = require('fs');
+const path = require('path');
+
+// Add live desktop downloads to the landing page without editing the large editor UI.
+app.get(['/', '/index.html'], (req, res, next) => {
+  fs.readFile(path.join(__dirname, 'public', 'index.html'), 'utf8', (err, html) => {
+    if (err) return next(err);
+    const hero = /(<section id="hero"[\\s\\S]*?<\\/section>)/;
+    if (!hero.test(html)) return res.type('html').send(html);
+    const downloads = `
+<section id="downloads" class="px-6 py-12 text-center border-y border-[var(--line)]">
+  <p class="text-sm uppercase tracking-widest text-[var(--mute)]">Halide for desktop</p>
+  <h2 class="text-3xl md:text-4xl font-extrabold mt-2">Take your editing further.</h2>
+  <p id="download-version" class="mt-2 text-[var(--mute)]" aria-live="polite">Finding the latest release…</p>
+  <div class="flex flex-wrap justify-center gap-3 mt-6">
+    <a id="download-windows" class="halide-download" href="https://github.com/Nyx-s3z/Halide-Releases/releases" aria-label="Download Halide for Windows">Windows <span>.exe</span></a>
+    <a id="download-mac" class="halide-download" href="https://github.com/Nyx-s3z/Halide-Releases/releases" aria-label="Download Halide for macOS">macOS <span>.dmg</span></a>
+  </div>
+  <a class="inline-block mt-4 text-sm underline text-[var(--mute)]" href="https://github.com/Nyx-s3z/Halide-Releases/releases">View all releases</a>
+</section>`;
+    html = html.replace(hero, '$1' + downloads);
+    html = html.replace('</head>', '<link rel="stylesheet" href="/downloads.css">\\n</head>');
+    html = html.replace('</body>', '<script defer src="/downloads.js"></script>\\n</body>');
+    res.type('html').send(html);
+  });
+});
+
 app.use(express.static('public'));
 app.use(['/api/login', '/api/signup'], rateLimit({ windowMs: 15 * 60000, max: 30, message: { error: 'Too many tries. Wait a few minutes.' } }));
 
