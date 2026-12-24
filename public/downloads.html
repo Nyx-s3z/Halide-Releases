@@ -19,6 +19,12 @@ h1{font-size:clamp(44px,8vw,82px);line-height:.98;letter-spacing:-.065em;margin:
 @media(max-width:620px){.downloads{grid-template-columns:1fr}.download-card{min-height:190px}.features{grid-template-columns:1fr;margin-top:48px}.top{height:62px}main{padding-top:64px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<style>
+.security-note{max-width:700px;margin:24px auto 0;padding:19px 21px;border:1px solid #8fa7ff45;border-radius:15px;background:#829dff0c;color:var(--muted);font-size:13px;line-height:1.65}
+.security-note>strong{display:block;color:var(--text);font-size:15px;margin-bottom:7px}
+.security-note p{margin:7px 0 0}
+.security-note a{color:#c7d3ff;text-underline-offset:3px}
+</style>
 <link rel="stylesheet" href="/downloads.css">
 <script defer src="/downloads.js"></script>
 </head>
@@ -39,6 +45,12 @@ h1{font-size:clamp(44px,8vw,82px);line-height:.98;letter-spacing:-.065em;margin:
 </a>
 </div>
 <p class="note">Choose the installer for your computer. You can always find previous versions on the releases page.</p>
+<aside class="security-note" aria-label="Desktop app security notice">
+  <strong> A note before installing </strong>
+  <p>Because the desktop builds are not currently signed and notarized, Windows may show a Microsoft Defender SmartScreen warning and macOS may say it cannot verify the app or that the developer is unidentified.</p>
+  <p>On macOS, Halide may also ask for your login keychain password to access <strong>“Halide Safe Storage”</strong>, where it keeps encrypted account-session information. The app only opens photos you choose.</p>
+  <p>Only continue if you downloaded Halide from this official release page and feel comfortable approving the prompts. If you would rather not approve them, that's completely okay — you can use the <a href="/">Halide website</a> to edit photos instead.</p>
+</aside>
 </section>
 <section class="features" aria-label="Halide highlights">
 <div class="feature"><div class="feature-icon">✦</div><strong>Your creative space</strong><p>A focused desktop experience for your photo edits.</p></div>
