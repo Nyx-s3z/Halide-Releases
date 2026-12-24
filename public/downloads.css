@@ -1,0 +1,4 @@
+.halide-download{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:190px;padding:14px 22px;border-radius:12px;background:var(--hi);color:var(--bg);font-weight:800;text-decoration:none;transition:transform .15s,opacity .15s}
+.halide-download:hover{transform:translateY(-2px);opacity:.92}
+.halide-download span{font-size:.78em;opacity:.75;font-weight:600}
+.halide-download[aria-disabled="true"]{opacity:.45;pointer-events:none}
