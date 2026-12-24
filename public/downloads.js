@@ -20,8 +20,8 @@
     })
     .then(release => {
       const assets = Array.isArray(release.assets) ? release.assets : [];
-      const exe = assets.find(asset => /\\.exe$/i.test(asset.name));
-      const dmg = assets.find(asset => /\\.dmg$/i.test(asset.name));
+      const exe = assets.find(asset => asset.name.toLowerCase().endsWith('.exe'));
+      const dmg = assets.find(asset => asset.name.toLowerCase().endsWith('.dmg'));
 
       version.textContent = `Latest release: ${release.tag_name || release.name || 'Available now'}`;
       if (exe) {
